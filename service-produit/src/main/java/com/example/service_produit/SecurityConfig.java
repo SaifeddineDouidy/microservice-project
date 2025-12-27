@@ -14,10 +14,19 @@ public class SecurityConfig {
     @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
         http
-                .csrf(csrf -> csrf.disable())
-                .authorizeHttpRequests(auth -> auth
-                        .anyRequest().authenticated())
-                .oauth2ResourceServer(oauth2 -> oauth2.jwt(Customizer.withDefaults()));
+            .csrf(csrf -> csrf.disable())
+            .authorizeHttpRequests(auth -> auth
+                // ✅ Autoriser Actuator sans auth (Prometheus + health)
+                .requestMatchers("/actuator/health", "/actuator/prometheus").permitAll()
+
+                // (optionnel) si tu veux aussi voir la liste /actuator
+                // .requestMatchers("/actuator").permitAll()
+
+                // 🔒 Le reste protégé
+                .anyRequest().authenticated()
+            )
+            // ton resource server Keycloak reste actif
+            .oauth2ResourceServer(oauth2 -> oauth2.jwt(Customizer.withDefaults()));
 
         return http.build();
     }

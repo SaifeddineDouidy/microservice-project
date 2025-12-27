@@ -1,0 +1,25 @@
+global:
+  scrape_interval: 10s
+  evaluation_interval: 10s
+
+scrape_configs:
+  - job_name: "service_produit"
+    metrics_path: /actuator/prometheus
+    static_configs:
+      - targets: ["host.docker.internal:9094"]
+    
+
+
+  - job_name: 'service_notification'
+    metrics_path: '/actuator/prometheus'
+    static_configs:
+      - targets: ['host.docker.internal:8083']
+        labels:
+          application: 'Service Notification'
+
+  - job_name: 'service_commande'
+    metrics_path: '/actuator/prometheus'
+    static_configs:
+      - targets: ['host.docker.internal:8081']
+        labels:
+          application: 'Service Commande'
