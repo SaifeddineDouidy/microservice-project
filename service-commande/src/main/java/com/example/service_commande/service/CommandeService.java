@@ -3,6 +3,7 @@ package com.example.service_commande.service;
 import com.example.service_commande.dto.ArticleLigneCommandeDto;
 import com.example.service_commande.dto.CatalogueReponse;
 import com.example.service_commande.dto.CommandeRequest;
+import com.example.service_commande.dto.ProduitResponse;
 import com.example.service_commande.model.ArticleLigneCommande;
 import com.example.service_commande.model.Commande;
 import com.example.service_commande.repository.CommandeRepository;
@@ -12,6 +13,8 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.reactive.function.client.WebClient;
 import org.springframework.kafka.core.KafkaTemplate;
 import com.example.service_commande.event.CommandeEtablieEvent;
+import java.util.Optional;
+import java.math.BigDecimal;
 
 import java.util.Arrays;
 import java.util.List;
@@ -33,7 +36,19 @@ public class CommandeService {
                 List<ArticleLigneCommande> articleLigneCommande = commandeRequest
                                 .getArticleLigneCommandeDtoList()
                                 .stream()
-                                .map(this::mapDto)
+                                .map(dto -> {
+                                    // Fetch product details from service-produit
+                                    ProduitResponse produitResponse = webClient.get()
+                                            .uri("http://service-produit/api/produits/{id}", dto.getSkucode())
+                                            .retrieve()
+                                            .bodyToMono(ProduitResponse.class)
+                                            .block(); // Blocking call for simplicity; consider async for production
+
+                                    if (produitResponse == null || produitResponse.getPrix() == null) {
+                                        throw new IllegalArgumentException("Produit non trouvé ou prix non disponible pour le SKU: " + dto.getSkucode());
+                                    }
+                                    return mapDto(dto, produitResponse.getPrix());
+                                })
                                 .toList();
 
                 commande.setArticleLigneCommande(articleLigneCommande);
@@ -78,10 +93,10 @@ public class CommandeService {
                 }
         }
 
-        private ArticleLigneCommande mapDto(ArticleLigneCommandeDto dto) {
+        private ArticleLigneCommande mapDto(ArticleLigneCommandeDto dto, Double prixFromProduitService) {
                 ArticleLigneCommande a = new ArticleLigneCommande();
-                a.setId(dto.getId());
-                a.setPrix(dto.getPrix());
+                a.setId(dto.getId()); // Use the authoritative price from service-produit
+                a.setPrix(BigDecimal.valueOf(prixFromProduitService));
                 a.setSkucode(dto.getSkucode());
                 a.setQuantite(dto.getQuantite());
                 return a;

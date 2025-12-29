@@ -1,10 +1,11 @@
-import { Component, signal } from '@angular/core';
+import { Component, inject, OnInit, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { HttpClient, HttpHeaders } from '@angular/common/http';
-import { inject } from '@angular/core';
 import { environment } from '../../../environments/environment';
 import { AuthService } from '../../auth/auth.service';
+import { ProductService } from '../../services/product.service';
+import { Product } from '../../models/product.model';
 
 @Component({
   selector: 'app-direct-order',
@@ -13,7 +14,7 @@ import { AuthService } from '../../auth/auth.service';
   template: `
     <div class="order-container">
       <h1>🛒 Nouvelle Commande</h1>
-      
+
       @if (success()) {
         <div class="success-box">
           <h2>✅ Commande envoyée avec succès!</h2>
@@ -23,50 +24,55 @@ import { AuthService } from '../../auth/auth.service';
       } @else {
         <form (ngSubmit)="submitOrder()">
           <h2>📦 Produits à commander</h2>
-          
+
           <div class="product-item">
-            <label>SKU Code:</label>
-            <select [(ngModel)]="orderData.skucode" name="skucode" required>
-              <option value="iphone_13">iPhone 13 - 699€</option>
-              <option value="galaxy_s21">Galaxy S21 - 599€</option>
-              <option value="macbook_pro">MacBook Pro - 2500€</option>
+            <label>Produit:</label>
+            <select [(ngModel)]="selectedProductId" (change)="onProductSelected()" name="productId" required>
+              @for (product of products(); track product.id) {
+                <option [value]="product.id">{{ product.libelle }}</option>
+              }
             </select>
           </div>
-          
-          <div class="product-item">
-            <label>Quantité:</label>
-            <input type="number" [(ngModel)]="orderData.quantite" name="quantite" min="1" max="10" required>
-          </div>
-          
+
           <div class="product-item">
             <label>Prix unitaire (€):</label>
-            <input type="number" [(ngModel)]="orderData.prix" name="prix" step="0.01" required>
+            <input type="number" [(ngModel)]="orderData.prix" name="prix" step="0.01" required readonly>
           </div>
-          
+
+          <div class="product-item">
+            <label>Quantité:</label>
+            <input type="number" [(ngModel)]="orderData.quantite" name="quantite" min="1" required>
+          </div>
+
+          <div class="product-item">
+            <label>Total estimé (€):</label>
+            <input type="number" [ngModel]="orderData.prix * orderData.quantite" name="totalEstime" readonly>
+          </div>
+
           <h2>👤 Informations client</h2>
-          
+
           <div class="form-group">
             <label>Nom:</label>
             <input type="text" [(ngModel)]="orderData.nom" name="nom" required placeholder="Votre nom">
           </div>
-          
+
           <div class="form-group">
             <label>Prénom:</label>
             <input type="text" [(ngModel)]="orderData.prenom" name="prenom" required placeholder="Votre prénom">
           </div>
-          
+
           <div class="form-group">
             <label>Email:</label>
             <input type="email" [(ngModel)]="orderData.email" name="email" required placeholder="votre@email.com">
           </div>
-          
+
           @if (error()) {
             <div class="error-box">
               <p>❌ {{ error() }}</p>
             </div>
           }
-          
-          <button type="submit" [disabled]="loading()">
+
+          <button type="submit" [disabled]="loading() || !selectedProductId">
             @if (loading()) {
               Envoi en cours...
             } @else {
@@ -75,7 +81,7 @@ import { AuthService } from '../../auth/auth.service';
           </button>
         </form>
       }
-      
+
       <div class="debug-info">
         <h3>Debug Info:</h3>
         <p>Token disponible: {{ authService.isLoggedIn ? 'Oui' : 'Non' }}</p>
@@ -90,10 +96,10 @@ import { AuthService } from '../../auth/auth.service';
       background: linear-gradient(135deg, #1a1a2e 0%, #16213e 100%);
       color: white;
     }
-    
+
     h1 { text-align: center; margin-bottom: 2rem; }
     h2 { color: #667eea; margin: 1.5rem 0 1rem; }
-    
+
     form {
       max-width: 500px;
       margin: 0 auto;
@@ -102,17 +108,17 @@ import { AuthService } from '../../auth/auth.service';
       border-radius: 16px;
       backdrop-filter: blur(10px);
     }
-    
+
     .form-group, .product-item {
       margin-bottom: 1rem;
     }
-    
+
     label {
       display: block;
       margin-bottom: 0.5rem;
       color: rgba(255, 255, 255, 0.8);
     }
-    
+
     input, select {
       width: 100%;
       padding: 0.75rem;
@@ -122,9 +128,9 @@ import { AuthService } from '../../auth/auth.service';
       color: white;
       font-size: 1rem;
     }
-    
+
     input::placeholder { color: rgba(255, 255, 255, 0.4); }
-    
+
     button {
       width: 100%;
       padding: 1rem;
@@ -137,10 +143,10 @@ import { AuthService } from '../../auth/auth.service';
       margin-top: 1rem;
       transition: transform 0.2s;
     }
-    
+
     button:hover:not(:disabled) { transform: scale(1.02); }
     button:disabled { opacity: 0.6; cursor: not-allowed; }
-    
+
     .success-box {
       max-width: 500px;
       margin: 2rem auto;
@@ -150,7 +156,7 @@ import { AuthService } from '../../auth/auth.service';
       text-align: center;
       border: 1px solid rgba(40, 167, 69, 0.5);
     }
-    
+
     .error-box {
       background: rgba(220, 53, 69, 0.2);
       padding: 1rem;
@@ -158,7 +164,7 @@ import { AuthService } from '../../auth/auth.service';
       margin: 1rem 0;
       border: 1px solid rgba(220, 53, 69, 0.5);
     }
-    
+
     .debug-info {
       max-width: 500px;
       margin: 2rem auto;
@@ -168,12 +174,13 @@ import { AuthService } from '../../auth/auth.service';
       font-size: 0.85rem;
       color: rgba(255, 255, 255, 0.6);
     }
-    
+
     .debug-info h3 { color: #667eea; margin-bottom: 0.5rem; }
   `]
 })
-export class DirectOrderComponent {
+export class DirectOrderComponent implements OnInit {
   private http = inject(HttpClient);
+  private productService = inject(ProductService);
   authService = inject(AuthService);
 
   apiUrl = `${environment.apiUrl}/api/commande`;
@@ -182,25 +189,61 @@ export class DirectOrderComponent {
   success = signal(false);
   error = signal<string | null>(null);
 
+  products = signal<Product[]>([]);
+  selectedProductId: string = '';
+
   orderData = {
-    skucode: 'iphone_13',
     quantite: 1,
-    prix: 699,
+    prix: 0, // Will be set dynamically
     nom: '',
     prenom: '',
     email: ''
   };
 
+  ngOnInit(): void {
+    this.fetchProducts();
+  }
+
+  fetchProducts(): void {
+    this.productService.getProducts().subscribe({
+      next: (products) => {
+        this.products.set(products);
+        if (products.length > 0) {
+          this.selectedProductId = products[0].id;
+          this.onProductSelected(); // Initialize price for the first product
+        }
+      },
+      error: (err) => {
+        console.error('Error fetching products:', err);
+        this.error.set('Erreur lors du chargement des produits.');
+      }
+    });
+  }
+
+  onProductSelected(): void {
+    const selectedProduct = this.products().find(p => p.id === this.selectedProductId);
+    if (selectedProduct) {
+      this.orderData.prix = selectedProduct.prix;
+    } else {
+      this.orderData.prix = 0;
+    }
+  }
+
   submitOrder(): void {
+    if (!this.orderData.nom || !this.orderData.prenom || !this.orderData.email || !this.selectedProductId || this.orderData.quantite <= 0) {
+      this.error.set('Veuillez remplir tous les champs et sélectionner un produit avec une quantité valide.');
+      return;
+    }
+
     this.loading.set(true);
     this.error.set(null);
 
     const payload = {
       articleLigneCommandeDtoList: [
         {
-          skucode: this.orderData.skucode,
-          quantite: this.orderData.quantite,
-          prix: this.orderData.prix
+          skucode: this.selectedProductId,
+          quantite: this.orderData.quantite
+          // prix is intentionally omitted as backend will fetch it
         }
       ],
       nom: this.orderData.nom,
@@ -238,12 +281,13 @@ export class DirectOrderComponent {
   resetForm(): void {
     this.success.set(false);
     this.orderData = {
-      skucode: 'iphone_13',
       quantite: 1,
-      prix: 699,
+      prix: 0,
       nom: '',
       prenom: '',
       email: ''
     };
+    this.selectedProductId = this.products().length > 0 ? this.products()[0].id : '';
+    this.onProductSelected();
   }
 }

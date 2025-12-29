@@ -33,6 +33,12 @@ public class ProduitService {
                 .toList();
     }
 
+    public ProduitResponse getProduitById(String id) {
+        Produit produit = produitRepository.findById(id)
+                .orElseThrow(() -> new IllegalArgumentException("Produit non trouvé avec l'ID: " + id));
+        return mapToProduitResponse(produit);
+    }
+
     private ProduitResponse mapToProduitResponse(Produit produit) {
         return ProduitResponse.builder()
                 .id(produit.getId())
